@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <link rel="stylesheet" href="node_modules/xterm/css/xterm.css" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      font-family: -apple-system, 'Segoe UI', sans-serif;
+      overflow: hidden;
+    }
+    #top {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      flex-direction: column;
+    }
+    #main-area {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+    }
+
+    /* Activity Bar (far left thin strip) */
+    #activity-bar {
+      width: 48px;
+      min-width: 48px;
+      background: #333333;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding-top: 8px;
+      flex-shrink: 0;
+    }
+    .activity-icon {
+      width: 48px;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #858585;
+      font-size: 20px;
+      cursor: pointer;
+      border-left: 2px solid transparent;
+    }
+    .activity-icon.active {
+      color: #ffffff;
+      border-left: 2px solid #ffffff;
+    }
+    .activity-icon:hover {
+      color: #ffffff;
+    }
+
+    #sidebar {
+      width: 240px;
+      min-width: 240px;
+      background: #252526;
+      color: #cccccc;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+    #sidebar-header {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 10px 20px 6px 20px;
+      color: #bbbbbb;
+      font-weight: 600;
+    }
+    #sidebar-actions {
+      padding: 0 10px 8px 10px;
+      display: flex;
+      gap: 4px;
+    }
+    #sidebar-actions button {
+      background: #2d2d2d;
+      color: #ccc;
+      border: 1px solid #3c3c3c;
+      padding: 4px 8px;
+      font-size: 11px;
+      cursor: pointer;
+      border-radius: 3px;
+    }
+    #sidebar-actions button:hover { background: #3c3c3c; }
+    #fileList { overflow-y: auto; flex: 1; }
+    .file-item { padding: 3px 6px; cursor: pointer; font-size: 13px; display: flex; align-items: center; }
+    .file-item:hover { background: #2a2d2e; }
+
+    #editor-container {
+      flex-grow: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    #tab-bar {
+      height: 35px;
+      background: #252526;
+      color: #ccc;
+      font-size: 13px;
+      display: flex;
+      align-items: stretch;
+      flex-shrink: 0;
+      overflow-x: auto;
+    }
+    .tab {
+      display: flex;
+      align-items: center;
+      padding: 0 10px;
+      cursor: pointer;
+      white-space: nowrap;
+      background: #2d2d2d;
+      border-right: 1px solid #252526;
+      min-width: 120px;
+    }
+    .tab.active {
+      background: #1e1e1e;
+      color: #fff;
+      border-top: 1px solid #007acc;
+    }
+    .tab .dot { margin-left: 6px; display: none; font-size: 10px; }
+    .tab .close-btn { margin-left: auto; padding-left: 8px; opacity: 0.6; }
+    .tab .close-btn:hover { opacity: 1; }
+    #editor { flex-grow: 1; min-width: 0; }
+
+    /* Status Bar (bottom strip) */
+    #status-bar {
+      height: 22px;
+      background: #007acc;
+      color: white;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      padding: 0 10px;
+      flex-shrink: 0;
+      gap: 16px;
+    }
+
+    #terminal-container {
+      height: 220px;
+      background: #1e1e1e;
+      border-top: 1px solid #333;
+      padding: 5px;
+      flex-shrink: 0;
+    }
+
+    #palette-overlay, #input-modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.4);
+      z-index: 1000;
+      justify-content: center;
+      padding-top: 100px;
+    }
+    #palette-box, #input-modal-box {
+      background: #252526;
+      width: 500px;
+      max-height: 400px;
+      border-radius: 6px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      overflow: hidden;
+      height: fit-content;
+    }
+    #palette-input, #input-modal-input {
+      width: 100%;
+      padding: 12px;
+      font-size: 14px;
+      background: #3c3c3c;
+      color: #fff;
+      border: none;
+      outline: none;
+    }
+    #input-modal-label { color: #ccc; font-size: 12px; padding: 8px 12px 0 12px; }
+    #palette-results { max-height: 340px; overflow-y: auto; }
+    .palette-item { padding: 8px 12px; color: #ccc; cursor: pointer; font-size: 13px; }
+    .palette-item:hover, .palette-item.selected { background: #04395e; color: #fff; }
+  </style>
+</head>
+<body>
+  <div id="top">
+    <div id="main-area">
+      <div id="activity-bar">
+        <div class="activity-icon active" title="Explorer">📄</div>
+        <div class="activity-icon" title="Search">🔍</div>
+        <div class="activity-icon" title="Source Control">🌿</div>
+        <div class="activity-icon" title="Terminal">💻</div>
+      </div>
+      <div id="sidebar">
+        <div id="sidebar-header">Explorer</div>
+        <div id="sidebar-actions">
+          <button id="openFolderBtn">Open Folder</button>
+          <button id="newFileBtn">+ File</button>
+          <button id="newFolderBtn">+ Folder</button>
+        </div>
+        <div id="fileList"></div>
+      </div>
+      <div id="editor-container">
+        <div id="tab-bar"></div>
+        <div id="editor"></div>
+      </div>
+    </div>
+    <div id="terminal-container"></div>
+    <div id="status-bar">
+      <span>⚡ VS Code Clone</span>
+      <span id="status-file">No file selected</span>
+    </div>
+  </div>
+
+  <div id="palette-overlay">
+    <div id="palette-box">
+      <input id="palette-input" type="text" placeholder="Type a command..." />
+      <div id="palette-results"></div>
+    </div>
+  </div>
+
+  <div id="input-modal-overlay">
+    <div id="input-modal-box">
+      <div id="input-modal-label">Enter name</div>
+      <input id="input-modal-input" type="text" placeholder="" />
+    </div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
